@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   build:
-    name: Build Android APK
+    name: Build MLBB Vault
     runs-on: ubuntu-latest
 
     steps:
@@ -26,44 +26,59 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Setup Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v4
+        uses: android-actions/setup-android@v3
 
       - name: Install Android SDK
         run: |
           sdkmanager --install "platforms;android-35"
           sdkmanager --install "build-tools;35.0.0"
 
-      - name: Find Android Project
+      - name: Extract Android Project
         shell: bash
         run: |
-          SETTINGS_FILE=$(find . -type f -name "settings.gradle" \
-            -not -path "*/.gradle/*" -print -quit)
+          ZIP_FILE=$(find . -maxdepth 2 -type f \
+            -name 'MLBB-Vault-Android-Icon-Fixed-GitHub.zip' \
+            -print -quit)
 
-          if [ -z "$SETTINGS_FILE" ]; then
+          if [ -n "$ZIP_FILE" ]; then
+            echo "ZIP ditemukan: $ZIP_FILE"
+            mkdir -p "$RUNNER_TEMP/mlbb-project"
+            unzip -q "$ZIP_FILE" -d "$RUNNER_TEMP/mlbb-project"
+            PROJECT_ROOT="$RUNNER_TEMP/mlbb-project"
+          else
+            PROJECT_ROOT="$GITHUB_WORKSPACE"
+          fi
+
+          SETTINGS=$(find "$PROJECT_ROOT" -type f \
+            -name settings.gradle -print -quit)
+
+          if [ -z "$SETTINGS" ]; then
             echo "ERROR: settings.gradle tidak ditemukan!"
-            find . -maxdepth 4 -type f | head -100
             exit 1
           fi
 
-          PROJECT_DIR=$(dirname "$SETTINGS_FILE")
+          PROJECT_DIR=$(dirname "$SETTINGS")
 
-          if [ ! -f "$PROJECT_DIR/gradlew" ]; then
-            echo "ERROR: gradlew tidak ditemukan di $PROJECT_DIR"
+          if [ ! -f "$PROJECT_DIR/build.gradle" ]; then
+            echo "ERROR: build.gradle tidak ditemukan!"
             exit 1
           fi
 
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-
           echo "Proyek ditemukan: $PROJECT_DIR"
 
-      - name: Build MLBB Vault APK
+      - name: Build APK
         run: |
           cd "$PROJECT_DIR"
-          chmod +x gradlew
-          ./gradlew --no-daemon clean assembleDebug
+          gradle --no-daemon clean assembleDebug
 
-      - name: Upload MLBB Vault APK
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: MLBB-Vault-APK
